@@ -1,9 +1,11 @@
 """Kunci game.html dengan password -> index.html (yang diunggah).
 
 Jalankan:  python encrypt.py
-Password diketik di terminal (tidak terlihat). game.html tidak pernah diunggah.
+Password dibaca dari .pw (jika ada), atau diketik di terminal (tidak terlihat).
+Simpan password sekali:  python encrypt.py --simpan
+game.html dan .pw tidak pernah diunggah.
 """
-import base64, getpass, os, sys
+import base64, getpass, os, re, sys
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 from cryptography.hazmat.primitives import hashes
@@ -22,6 +24,18 @@ def ask() -> str:
     if getpass.getpass("Ulangi password: ") != pw:
         sys.exit("Password tidak sama.")
     return pw
+
+
+def opens(pw: str, path: str) -> bool:
+    """Apakah pw membuka index.html yang sudah ada? (cegah salah ketik saat menyimpan)"""
+    try:
+        s, i, d = re.search(r'const S="([^"]+)",I="([^"]+)",N=\d+,D="([^"]+)"',
+                            open(path, encoding="utf-8").read()).groups()
+        b = base64.b64decode
+        AESGCM(key_for(pw, b(s))).decrypt(b(i), b(d), None)
+        return True
+    except Exception:
+        return False
 
 
 PAGE = """<!DOCTYPE html>
@@ -58,8 +72,16 @@ const b_=document.getElementById("b");
 
 if __name__ == "__main__":
     here = os.path.dirname(os.path.abspath(__file__))
+    pwf, idx = os.path.join(here, ".pw"), os.path.join(here, "index.html")
+    if "--simpan" in sys.argv:
+        pw = getpass.getpass("Password game (yang sekarang dipakai): ")
+        if os.path.exists(idx) and not opens(pw, idx):
+            sys.exit("Password ini tidak membuka index.html yang sekarang. Tidak disimpan.")
+        open(pwf, "w", encoding="utf-8", newline="").write(pw)
+        sys.exit("OK: password disimpan di .pw. Berikutnya cukup: python encrypt.py")
     src = open(os.path.join(here, "game.html"), "rb").read()
-    pw = os.environ.get("SPORLING_PW") or ask()  # env hanya untuk uji
+    saved = open(pwf, encoding="utf-8").read().rstrip("\r\n") if os.path.exists(pwf) else ""
+    pw = os.environ.get("SPORLING_PW") or saved or ask()  # env hanya untuk uji
     salt, iv = os.urandom(16), os.urandom(12)
     data = AESGCM(key_for(pw, salt)).encrypt(iv, src, None)
     # cek: hasil enkripsi harus bisa dibuka lagi persis sama
