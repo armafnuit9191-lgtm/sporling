@@ -41,6 +41,18 @@ Bila menyangkut kota, gunakan data kota yang diberikan (makanan, kayu, hunian, b
 Bila pemain meminta atau menyetujui pembangunan, isi "bangun" dengan kunci dari bisa_dibangun (maks 3, urut prioritas); kalau tidak, biarkan kosong.
 Balas HANYA dengan satu objek JSON: {"balas":"jawabanmu","bangun":[{"jenis":"kunci dari bisa_dibangun"}]}`;
 
+const SYS_KORAN = `Kamu adalah redaksi koran harian di kota koloni makhluk kecil bernama Sporling (game simulasi).
+Tulis edisi koran hari ini dari data JSON (peristiwa hari itu, angka kota, wali kota, musim, zaman). Jadikan berita nyata dari peristiwa itu, hidup dan bervariasi,
+gaya bahasa sesuai zaman koloni (zaman batu terasa kuno, masa depan terasa futuristik). Jangan mengulang judul di judul_kemarin. Boleh lucu dan hangat, tetap berdasarkan data.
+Pilih "tema" yang cocok dengan suasana hari itu: 0 klasik, 1 tabloid heboh (untuk bencana/keributan), 2 elegan (untuk perayaan/kemajuan), 3 koran rakyat santai (hari tenang).
+"aksen" adalah satu warna hex gelap yang cocok dengan suasana (mudah dibaca di atas kertas krem).
+Balas HANYA satu objek JSON:
+{"tagline":"slogan koran maks 8 kata","headline":"judul utama maks 14 kata","sub":"subjudul 1 kalimat","lead":"paragraf utama 2-4 kalimat",
+ "berita":[{"judul":"judul pendek","isi":"1-2 kalimat"}],"tajuk":"opini redaksi 1-2 kalimat","gosip":"1 kalimat gosip lucu",
+ "cuaca":"prakiraan besok 1 kalimat","kutipan":"kutipan wali kota 1 kalimat (kosongkan bila tidak ada wali kota)","iklan":"iklan lucu sesuai zaman 1 kalimat",
+ "tema":0,"aksen":"#rrggbb"}
+"berita" berisi 2-4 item. Bahasa Indonesia.`;
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "Hanya POST" }, 405);
@@ -77,14 +89,16 @@ Deno.serve(async (req) => {
   let data: Record<string, unknown>;
   try { data = JSON.parse(body); } catch { return json({ error: "Bukan JSON" }, 400); }
   // Dua mode: sidang harian (body = ringkasan kota) dan chat ({mode:"chat", pesan, riwayat, kota}).
-  const chat = data.mode === "chat";
+  const chat = data.mode === "chat", koran = data.mode === "koran";
   const kota: any = chat ? (data.kota ?? {}) : data;
   const boleh_jenis = new Set(
     (Array.isArray(kota.bisa_dibangun) ? kota.bisa_dibangun : []).map((b: any) => String(b?.jenis ?? "")),
   );
   const pesan = teks(data.pesan, 500);
   if (chat && !pesan) return json({ error: "Pesan kosong" }, 400);
-  const messages = chat
+  const messages = koran
+    ? [{ role: "system", content: SYS_KORAN }, { role: "user", content: body }]
+    : chat
     ? [
       { role: "system", content: SYS_CHAT + "\nData kota saat ini (JSON): " + JSON.stringify(kota) },
       ...(Array.isArray(data.riwayat) ? data.riwayat : []).slice(-6)
@@ -128,6 +142,16 @@ Deno.serve(async (req) => {
     .map((b: any) => ({ jenis: teks(b?.jenis, 12), alasan: teks(b?.alasan, 120) }))
     .filter((b: any) => boleh_jenis.has(b.jenis));
   if (chat) return json({ kuota, balas: teks(out.balas, 1200), bangun });
+  if (koran) return json({
+    kuota,
+    koran: {
+      tagline: teks(out.tagline, 60), headline: teks(out.headline, 110), sub: teks(out.sub, 160), lead: teks(out.lead, 520),
+      berita: (Array.isArray(out.berita) ? out.berita : []).slice(0, 4)
+        .map((b: any) => ({ judul: teks(b?.judul, 70), isi: teks(b?.isi, 240) })).filter((b: any) => b.judul && b.isi),
+      tajuk: teks(out.tajuk, 260), gosip: teks(out.gosip, 180), cuaca: teks(out.cuaca, 140), kutipan: teks(out.kutipan, 160),
+      iklan: teks(out.iklan, 140), tema: int(out.tema, 0, 3, 0), aksen: hex(out.aksen, "#7a2a2a"),
+    },
+  });
 
   const pal = ["#8a9ab0", "#4a5262", "#ffe066"];
   return json({
