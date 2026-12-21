@@ -1,6 +1,6 @@
-// Dewan kota AI untuk Sporling. Key Groq hanya ada di sini (Secret GROQ_API_KEY), tidak pernah ke browser.
+// Dewan kota AI untuk Sporling. Key AI hanya ada di Secrets Supabase (dikirim dari .env oleh supabase_secrets.py), tidak pernah ke browser.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { rotasi } from "./rotasi.js";
+import { urutan } from "./rotasi.js";
 
 const CAT = ["food", "ilmu", "build", "mood", "heal", "speed", "law", "safe", "cap", "power"];
 const cors = {
@@ -38,13 +38,23 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "Hanya POST" }, 405);
 
-  // Banyak key: Secret GROQ_API_KEY, GROQ_API_KEY_1..GROQ_API_KEY_20, dan/atau GROQ_API_KEYS (dipisah koma/baris).
-  const keys = [...new Set([
-    Deno.env.get("GROQ_API_KEY"),
-    ...Array.from({ length: 20 }, (_, i) => Deno.env.get(`GROQ_API_KEY_${i + 1}`)),
-    ...(Deno.env.get("GROQ_API_KEYS") ?? "").split(/[\s,]+/),
-  ].map((k) => (k ?? "").trim()).filter(Boolean))];
-  if (!keys.length) return json({ error: "GROQ_API_KEY belum diisi di Secrets" }, 503);
+  // Format .env: LLM_ORDER, <PROV>_API_KEY, GROQ_STAFF_KEYS (koma), <PROV>_MODEL_LEADER/_TEAM.
+  // Juga diterima: <PROV>_API_KEYS (koma) dan <PROV>_API_KEY_1..20.
+  const env = (n: string) => (Deno.env.get(n) ?? "").trim();
+  const daftar = (...v: string[]) => [...new Set(v.flatMap((x) => x.split(/[\s,]+/)).filter(Boolean))];
+  const kunci = (p: string, ...extra: string[]) =>
+    daftar(env(`${p}_API_KEY`), env(`${p}_API_KEYS`), ...extra, ...Array.from({ length: 20 }, (_, i) => env(`${p}_API_KEY_${i + 1}`)));
+  const model = (p: string, ...cadangan: string[]) => daftar(env(`${p}_MODEL`), env(`${p}_MODEL_LEADER`), env(`${p}_MODEL_TEAM`), ...cadangan);
+  const PROV: Record<string, any> = {
+    groq: { url: "https://api.groq.com/openai/v1/chat/completions", json: true,
+      keys: kunci("GROQ", env("GROQ_STAFF_KEYS")), models: model("GROQ", "openai/gpt-oss-120b", "llama-3.3-70b-versatile", "llama-3.1-8b-instant") },
+    gemini: { url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", json: false,
+      keys: kunci("GEMINI"), models: model("GEMINI", "gemini-2.5-flash") },
+    openrouter: { url: "https://openrouter.ai/api/v1/chat/completions", json: false,
+      keys: kunci("OPENROUTER"), models: model("OPENROUTER") },
+  };
+  const order = daftar(env("LLM_ORDER") || "groq,gemini,openrouter").map((x) => x.toLowerCase());
+  if (!order.some((n) => PROV[n]?.keys.length)) return json({ error: "Belum ada key AI di Secrets" }, 503);
 
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
     global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
@@ -63,24 +73,23 @@ Deno.serve(async (req) => {
     (Array.isArray(data.bisa_dibangun) ? data.bisa_dibangun : []).map((b: any) => String(b?.jenis ?? "")),
   );
 
-  const models = [Deno.env.get("GROQ_MODEL"), "llama-3.3-70b-versatile", "openai/gpt-oss-120b", "llama-3.1-8b-instant"]
-    .filter(Boolean) as string[];
-  const r = await rotasi(keys, models, async (model, key) => {
-    const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model, temperature: 0.9, max_tokens: 800, response_format: { type: "json_object" },
-        messages: [{ role: "system", content: SYS }, { role: "user", content: body }],
-      }),
-    });
-    return { status: res.status, content: res.ok ? (await res.json()).choices?.[0]?.message?.content : undefined };
+  const r = await urutan(order, PROV, async (p: any, model: string, key: string) => {
+    try {
+      const res = await fetch(p.url, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model, temperature: 0.9, max_tokens: 2048, ...(p.json ? { response_format: { type: "json_object" } } : {}),
+          messages: [{ role: "system", content: SYS }, { role: "user", content: body }],
+        }),
+        signal: AbortSignal.timeout(25000),
+      });
+      return { status: res.status, content: res.ok ? (await res.json()).choices?.[0]?.message?.content : undefined };
+    } catch { return { status: 0 }; } // timeout / jaringan: coba model berikutnya
   });
   const out: any = r.out;
-  if (!out) {
-    if (r.allDead) return json({ error: r.limited ? "Semua key Groq kena batas, coba lagi nanti" : "Semua key Groq ditolak" }, r.limited ? 429 : 502);
-    return json({ error: "Groq gagal: " + r.last }, 502);
-  }
+  if (!out) return json({ error: r.limited ? "Semua key AI kena batas, coba lagi nanti" : "AI gagal: " + r.last }, r.limited ? 429 : 502);
+  console.log("otak dijawab oleh", r.provider);
 
   const pal = ["#8a9ab0", "#4a5262", "#ffe066"];
   return json({
