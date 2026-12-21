@@ -12,7 +12,7 @@ Jalankan:  python supabase_secrets.py
 Tempel access token Supabase (sbp_...) saat diminta. Token tidak disimpan. Isi key tidak pernah dicetak utuh.
 Secret AI lama di Supabase yang tidak ada lagi di .env akan dihapus (rolling).
 """
-import getpass, json, os, re, urllib.request, urllib.error
+import getpass, json, os, re, urllib.request, urllib.error, webbrowser
 
 REF = "sdywnyrwppevdmfeemcu"
 API = f"https://api.supabase.com/v1/projects/{REF}/secrets"
@@ -74,10 +74,20 @@ for n, k in keys:
 for n in sorted(x for x in sec if "MODEL" in x):
     print(f"  {n} = {sec[n]}")
 
-tok = getpass.getpass("Supabase access token (sbp_...): ").strip()
-auth = {"Authorization": "Bearer " + tok}
+LINK = "https://supabase.com/dashboard/account/tokens"
+print(f"\nBuat access token di: {LINK}  (Generate new token, salin, lalu tempel di sini)")
+webbrowser.open(LINK)
+for coba in range(3):
+    tok = getpass.getpass("Supabase access token (sbp_...): ").strip()
+    auth = {"Authorization": "Bearer " + tok}
+    try:
+        lama = {s["name"] for s in req(API, headers=auth) or []}
+        break
+    except urllib.error.HTTPError as e:
+        if e.code != 401 or coba == 2:
+            raise SystemExit(f"Gagal ({e.code}): {e.read().decode()[:200]}")
+        print("Token ditolak. Pastikan disalin utuh (diawali sbp_), lalu tempel lagi.")
 try:
-    lama = {s["name"] for s in req(API, headers=auth) or []}
     req(API, "POST", auth, [{"name": k, "value": v} for k, v in sec.items()])
     hapus = sorted(n for n in lama if NAME.match(n) and n not in sec)
     if hapus:
