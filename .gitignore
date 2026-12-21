@@ -3,3 +3,5 @@ game.html
 _test.html
 .claude/
 .pw
+.env
+.env.*

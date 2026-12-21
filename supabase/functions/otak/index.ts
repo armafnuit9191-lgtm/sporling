@@ -1,5 +1,6 @@
 // Dewan kota AI untuk Sporling. Key Groq hanya ada di sini (Secret GROQ_API_KEY), tidak pernah ke browser.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { rotasi } from "./rotasi.js";
 
 const CAT = ["food", "ilmu", "build", "mood", "heal", "speed", "law", "safe", "cap", "power"];
 const cors = {
@@ -37,8 +38,13 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "Hanya POST" }, 405);
 
-  const key = Deno.env.get("GROQ_API_KEY");
-  if (!key) return json({ error: "GROQ_API_KEY belum diisi di Secrets" }, 503);
+  // Banyak key: Secret GROQ_API_KEY, GROQ_API_KEY_1..GROQ_API_KEY_20, dan/atau GROQ_API_KEYS (dipisah koma/baris).
+  const keys = [...new Set([
+    Deno.env.get("GROQ_API_KEY"),
+    ...Array.from({ length: 20 }, (_, i) => Deno.env.get(`GROQ_API_KEY_${i + 1}`)),
+    ...(Deno.env.get("GROQ_API_KEYS") ?? "").split(/[\s,]+/),
+  ].map((k) => (k ?? "").trim()).filter(Boolean))];
+  if (!keys.length) return json({ error: "GROQ_API_KEY belum diisi di Secrets" }, 503);
 
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
     global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
@@ -59,9 +65,8 @@ Deno.serve(async (req) => {
 
   const models = [Deno.env.get("GROQ_MODEL"), "llama-3.3-70b-versatile", "openai/gpt-oss-120b", "llama-3.1-8b-instant"]
     .filter(Boolean) as string[];
-  let out: any = null, last = "";
-  for (const model of models) {
-    const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+  const r = await rotasi(keys, models, async (model, key) => {
+    const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -69,12 +74,13 @@ Deno.serve(async (req) => {
         messages: [{ role: "system", content: SYS }, { role: "user", content: body }],
       }),
     });
-    if (r.status === 401) return json({ error: "Key Groq ditolak" }, 502);
-    if (r.status === 429) return json({ error: "Kuota Groq habis sementara" }, 429);
-    if (!r.ok) { last = `${model}: ${r.status}`; continue; } // model tidak ada / error: coba model berikutnya
-    try { out = JSON.parse((await r.json()).choices[0].message.content); break; } catch { last = `${model}: JSON rusak`; }
+    return { status: res.status, content: res.ok ? (await res.json()).choices?.[0]?.message?.content : undefined };
+  });
+  const out: any = r.out;
+  if (!out) {
+    if (r.allDead) return json({ error: r.limited ? "Semua key Groq kena batas, coba lagi nanti" : "Semua key Groq ditolak" }, r.limited ? 429 : 502);
+    return json({ error: "Groq gagal: " + r.last }, 502);
   }
-  if (!out) return json({ error: "Groq gagal: " + last }, 502);
 
   const pal = ["#8a9ab0", "#4a5262", "#ffe066"];
   return json({
