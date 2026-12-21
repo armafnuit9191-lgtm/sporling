@@ -34,6 +34,14 @@ Aturan:
 - warna: 3 warna hex yang cocok dengan zaman dan fungsi bangunan. kayu: 4-40 sesuai stok kayu.
 - Pakai bahasa Indonesia yang hidup dan sesuai zaman koloni.`;
 
+const SYS_CHAT = `Kamu adalah Dewan Kota untuk koloni makhluk kecil bernama Sporling di sebuah game simulasi.
+Pemain (sosok yang dipanggil warga "Yang Di Atas") mengobrol denganmu tentang pengelolaan kota.
+Jawab berdasarkan data kota yang diberikan: makanan, kayu, hunian, bahaya, kejahatan, kebahagiaan, musim, bangunan.
+Beri saran yang konkret dan singkat (1-4 kalimat), bahasa Indonesia yang hidup dan sesuai zaman koloni.
+Bila pemain meminta atau menyetujui pembangunan, isi "bangun" dengan kunci dari bisa_dibangun (maks 3, urut prioritas); kalau tidak, biarkan kosong.
+Bila pertanyaan di luar urusan kota, arahkan kembali dengan sopan ke pengelolaan kota.
+Balas HANYA dengan satu objek JSON: {"balas":"jawabanmu","bangun":[{"jenis":"kunci dari bisa_dibangun"}]}`;
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "Hanya POST" }, 405);
@@ -66,13 +74,33 @@ Deno.serve(async (req) => {
   if (!boleh) return json({ error: "Terlalu sering, coba lagi nanti" }, 429);
 
   const body = await req.text();
-  if (body.length > 8000) return json({ error: "Data terlalu besar" }, 413);
+  if (body.length > 12000) return json({ error: "Data terlalu besar" }, 413);
   let data: Record<string, unknown>;
   try { data = JSON.parse(body); } catch { return json({ error: "Bukan JSON" }, 400); }
+  // Dua mode: sidang harian (body = ringkasan kota) dan chat ({mode:"chat", pesan, riwayat, kota}).
+  const chat = data.mode === "chat";
+  const kota: any = chat ? (data.kota ?? {}) : data;
   const boleh_jenis = new Set(
-    (Array.isArray(data.bisa_dibangun) ? data.bisa_dibangun : []).map((b: any) => String(b?.jenis ?? "")),
+    (Array.isArray(kota.bisa_dibangun) ? kota.bisa_dibangun : []).map((b: any) => String(b?.jenis ?? "")),
   );
+  const pesan = teks(data.pesan, 300);
+  if (chat && !pesan) return json({ error: "Pesan kosong" }, 400);
+  const messages = chat
+    ? [
+      { role: "system", content: SYS_CHAT + "\nData kota saat ini (JSON): " + JSON.stringify(kota) },
+      ...(Array.isArray(data.riwayat) ? data.riwayat : []).slice(-6)
+        .map((m: any) => ({ role: m?.u ? "user" : "assistant", content: teks(m?.t, 300) })).filter((m: any) => m.content),
+      { role: "user", content: pesan },
+    ]
+    : [{ role: "system", content: SYS }, { role: "user", content: body }];
 
+  // Info kuota untuk ditampilkan di game (tanpa key). Diisi dari header panggilan terakhir (Groq mengirim x-ratelimit-*).
+  const { data: pakai } = await sb.from("ai_usage").select("n").maybeSingle();
+  const kuota: Record<string, unknown> = {
+    pakai: pakai?.n ?? 0, batas: 300,
+    key: Object.fromEntries(order.filter((n) => PROV[n]).map((n) => [n, PROV[n].keys.length])),
+  };
+  const angka = (v: string | null) => (v && Number.isFinite(+v) ? +v : null);
   const r = await urutan(order, PROV, async (p: any, model: string, key: string) => {
     try {
       const res = await fetch(p.url, {
@@ -80,24 +108,34 @@ Deno.serve(async (req) => {
         headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
         body: JSON.stringify({
           model, temperature: 0.9, max_tokens: 2048, ...(p.json ? { response_format: { type: "json_object" } } : {}),
-          messages: [{ role: "system", content: SYS }, { role: "user", content: body }],
+          messages,
         }),
         signal: AbortSignal.timeout(25000),
+      });
+      const h = res.headers;
+      Object.assign(kuota, {
+        model, sisa_req: angka(h.get("x-ratelimit-remaining-requests")), batas_req: angka(h.get("x-ratelimit-limit-requests")),
+        sisa_tok: angka(h.get("x-ratelimit-remaining-tokens")), batas_tok: angka(h.get("x-ratelimit-limit-tokens")),
       });
       return { status: res.status, content: res.ok ? (await res.json()).choices?.[0]?.message?.content : undefined };
     } catch { return { status: 0 }; } // timeout / jaringan: coba model berikutnya
   });
   const out: any = r.out;
-  if (!out) return json({ error: r.limited ? "Semua key AI kena batas, coba lagi nanti" : "AI gagal: " + r.last }, r.limited ? 429 : 502);
-  console.log("otak dijawab oleh", r.provider);
+  if (!out) return json({ error: r.limited ? "Semua key AI kena batas, coba lagi nanti" : "AI gagal: " + r.last, kuota }, r.limited ? 429 : 502);
+  kuota.provider = r.provider;
+  console.log("otak dijawab oleh", r.provider, kuota.model);
+
+  const bangun = (Array.isArray(out.bangun) ? out.bangun : []).slice(0, 3)
+    .map((b: any) => ({ jenis: teks(b?.jenis, 12), alasan: teks(b?.alasan, 120) }))
+    .filter((b: any) => boleh_jenis.has(b.jenis));
+  if (chat) return json({ kuota, balas: teks(out.balas, 600), bangun });
 
   const pal = ["#8a9ab0", "#4a5262", "#ffe066"];
   return json({
+    kuota,
     analisa: teks(out.analisa, 240),
     pengumuman: teks(out.pengumuman, 160),
-    bangun: (Array.isArray(out.bangun) ? out.bangun : []).slice(0, 3)
-      .map((b: any) => ({ jenis: teks(b?.jenis, 12), alasan: teks(b?.alasan, 120) }))
-      .filter((b: any) => boleh_jenis.has(b.jenis)),
+    bangun,
     baru: (Array.isArray(out.baru) ? out.baru : []).slice(0, 1).map((b: any) => ({
       nama: nama(b?.nama),
       kategori: CAT.includes(b?.kategori) ? b.kategori : "mood",
