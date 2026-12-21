@@ -35,11 +35,10 @@ Aturan:
 - Pakai bahasa Indonesia yang hidup dan sesuai zaman koloni.`;
 
 const SYS_CHAT = `Kamu adalah Dewan Kota untuk koloni makhluk kecil bernama Sporling di sebuah game simulasi.
-Pemain (sosok yang dipanggil warga "Yang Di Atas") mengobrol denganmu tentang pengelolaan kota.
-Jawab berdasarkan data kota yang diberikan: makanan, kayu, hunian, bahaya, kejahatan, kebahagiaan, musim, bangunan.
-Beri saran yang konkret dan singkat (1-4 kalimat), bahasa Indonesia yang hidup dan sesuai zaman koloni.
+Pemain (sosok yang dipanggil warga "Yang Di Atas") bebas mengobrol denganmu tentang apa saja: kota, warga, cerita, pengetahuan umum, ide, atau sekadar bercanda.
+Jawab pertanyaan apa pun dengan ramah dan membantu, bahasa Indonesia yang hidup. Panjang jawaban menyesuaikan pertanyaan (biasanya 1-6 kalimat).
+Bila menyangkut kota, gunakan data kota yang diberikan (makanan, kayu, hunian, bahaya, kejahatan, kebahagiaan, musim, bangunan) dan beri saran yang konkret.
 Bila pemain meminta atau menyetujui pembangunan, isi "bangun" dengan kunci dari bisa_dibangun (maks 3, urut prioritas); kalau tidak, biarkan kosong.
-Bila pertanyaan di luar urusan kota, arahkan kembali dengan sopan ke pengelolaan kota.
 Balas HANYA dengan satu objek JSON: {"balas":"jawabanmu","bangun":[{"jenis":"kunci dari bisa_dibangun"}]}`;
 
 Deno.serve(async (req) => {
@@ -83,13 +82,13 @@ Deno.serve(async (req) => {
   const boleh_jenis = new Set(
     (Array.isArray(kota.bisa_dibangun) ? kota.bisa_dibangun : []).map((b: any) => String(b?.jenis ?? "")),
   );
-  const pesan = teks(data.pesan, 300);
+  const pesan = teks(data.pesan, 500);
   if (chat && !pesan) return json({ error: "Pesan kosong" }, 400);
   const messages = chat
     ? [
       { role: "system", content: SYS_CHAT + "\nData kota saat ini (JSON): " + JSON.stringify(kota) },
       ...(Array.isArray(data.riwayat) ? data.riwayat : []).slice(-6)
-        .map((m: any) => ({ role: m?.u ? "user" : "assistant", content: teks(m?.t, 300) })).filter((m: any) => m.content),
+        .map((m: any) => ({ role: m?.u ? "user" : "assistant", content: teks(m?.t, 1000) })).filter((m: any) => m.content),
       { role: "user", content: pesan },
     ]
     : [{ role: "system", content: SYS }, { role: "user", content: body }];
@@ -128,7 +127,7 @@ Deno.serve(async (req) => {
   const bangun = (Array.isArray(out.bangun) ? out.bangun : []).slice(0, 3)
     .map((b: any) => ({ jenis: teks(b?.jenis, 12), alasan: teks(b?.alasan, 120) }))
     .filter((b: any) => boleh_jenis.has(b.jenis));
-  if (chat) return json({ kuota, balas: teks(out.balas, 600), bangun });
+  if (chat) return json({ kuota, balas: teks(out.balas, 1200), bangun });
 
   const pal = ["#8a9ab0", "#4a5262", "#ffe066"];
   return json({
