@@ -12,6 +12,14 @@ short_description: Game koloni pixel virtual-pet di browser
 
 Game koloni pixel virtual-pet. Satu file statis (`index.html`), berjalan sepenuhnya di browser pemain.
 Halaman depan dilindungi password.
+Latarnya Semarang tempo dulu.
+
+## Data peta
+
+Kali, rel, dan jalan berasal dari OpenStreetMap, © [kontributor OpenStreetMap](https://www.openstreetmap.org/copyright),
+lisensi [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Geometrinya diambil lewat Overpass API
+untuk kawasan Kota Lama Semarang, disederhanakan, lalu diskalakan 1 piksel = 5 meter dengan titik nol di
+110,4222 BT dan 6,9612 LS. Gambar bangunan dibuat sendiri, dan sebagian letaknya digeser untuk permainan.
 
 ## Data dan AI
 
