@@ -25,6 +25,12 @@ tambahan. Tombol "Kota" mengganti 3D ke peta 2D, dan "Grafik: Ringan" menurunkan
 Ketuk Lawang Sewu di peta untuk masuk. Warga dewasa bisa direkrut menjadi pemburu. Pemain memasang hadiah,
 lalu mereka sendiri yang memutuskan mau berangkat atau tidak. Peralatan dari Pasar hanya berlaku di dalam dungeon.
 
+Setiap ekspedisi melewati 4 sampai 6 ruang dengan jalur yang berbeda-beda. Ada 14 jenis ruang: pertarungan biasa,
+kawanan, juara, lorong gelap, peti, jebakan, sendang, arsip, sel, altar, rel hantu, warung jamu, penjaga gerbang, dan
+bos. Di antara ruang ada dua pintu. Pemain boleh memilih, dan jika didiamkan para pemburu memilih sendiri. Di ruang
+khusus, mengetuk bendanya sampai lingkarannya penuh membuat hasilnya lebih baik. Keadaan tiap lantai (banjir rob, kabut,
+obor padam, bulan purnama, Jumat Kliwon) berganti setiap hari permainan.
+
 Adegan 3D-nya ditulis langsung dengan WebGL2, tanpa pustaka dan tanpa unduhan tambahan: bentuk dan tekstur dibuat
 di perangkat pemain. Dungeon baru disiapkan saat pertama dibuka dan berhenti digambar saat ditutup. Tombol "Tampilan"
 di dalam dungeon mengganti 3D ke 2D. Tanpa WebGL2, dungeon memakai gambar 2D.
