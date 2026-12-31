@@ -14,6 +14,12 @@ Game koloni pixel virtual-pet. Satu file statis (`index.html`), berjalan sepenuh
 Halaman depan dilindungi password.
 Latarnya Semarang tempo dulu.
 
+## Kota maket 3D
+
+Kota ditampilkan sebagai maket Semarang tempo dulu di atas meja kayu: bayangan matahari yang bergerak, lampu malam,
+pantulan air, hujan dan salju yang menempel di atap. Mesinnya sama dengan dungeon, tanpa pustaka dan tanpa unduhan
+tambahan. Tombol "Kota" mengganti 3D ke peta 2D, dan "Grafik: Ringan" menurunkan beban 3D. Tanpa WebGL2, kota tampil 2D.
+
 ## Dungeon Lawang Sewu
 
 Ketuk Lawang Sewu di peta untuk masuk. Warga dewasa bisa direkrut menjadi pemburu. Pemain memasang hadiah,
