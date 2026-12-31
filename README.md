@@ -25,8 +25,9 @@ tambahan. Tombol "Kota" mengganti 3D ke peta 2D, dan "Grafik: Ringan" menurunkan
 Ketuk Lawang Sewu di peta untuk masuk. Warga dewasa bisa direkrut menjadi pemburu. Pemain memasang hadiah,
 lalu mereka sendiri yang memutuskan mau berangkat atau tidak. Peralatan dari Pasar hanya berlaku di dalam dungeon.
 
-Gobang tiap ekspedisi dibagi: 80% rata ke pemburu yang ikut, 20% ke kas kota. Mereka menabung, lalu belanja sendiri di
-Pasar. Jika pemain membelikan, tabungan pemburu dipakai dulu dan kas hanya membayar kekurangannya.
+Gobang tiap ekspedisi, termasuk peti harta bos, dibelah dua: 50% rata ke pemburu yang ikut, 50% ke kas kota. Hadiah dari
+pemain seluruhnya untuk pemburu yang masih berdiri. Mereka menabung, lalu belanja sendiri di Pasar. Jika pemain
+membelikan, tabungan pemburu dipakai dulu dan kas hanya membayar kekurangannya.
 
 Setiap ekspedisi melewati 4 sampai 6 ruang dengan jalur yang berbeda-beda. Ada 14 jenis ruang: pertarungan biasa,
 kawanan, juara, lorong gelap, peti, jebakan, sendang, arsip, sel, altar, rel hantu, warung jamu, penjaga gerbang, dan
