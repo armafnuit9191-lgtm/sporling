@@ -14,6 +14,15 @@ Game koloni pixel virtual-pet. Satu file statis (`index.html`), berjalan sepenuh
 Halaman depan dilindungi password.
 Latarnya Semarang tempo dulu.
 
+## Dungeon Lawang Sewu
+
+Ketuk Lawang Sewu di peta untuk masuk. Warga dewasa bisa direkrut menjadi pemburu. Pemain memasang hadiah,
+lalu mereka sendiri yang memutuskan mau berangkat atau tidak. Peralatan dari Pasar hanya berlaku di dalam dungeon.
+
+Adegan 3D-nya ditulis langsung dengan WebGL2, tanpa pustaka dan tanpa unduhan tambahan: bentuk dan tekstur dibuat
+di perangkat pemain. Dungeon baru disiapkan saat pertama dibuka dan berhenti digambar saat ditutup. Tanpa WebGL2,
+atau dengan "Grafik: Ringan", dungeon memakai gambar 2D.
+
 ## Data peta
 
 Kali, rel, dan jalan berasal dari OpenStreetMap, © [kontributor OpenStreetMap](https://www.openstreetmap.org/copyright),

@@ -5,7 +5,7 @@ Password dibaca dari .pw (jika ada), atau diketik di terminal (tidak terlihat).
 Simpan password sekali:  python encrypt.py --simpan
 game.html dan .pw tidak pernah diunggah.
 """
-import base64, getpass, os, re, sys
+import base64, getpass, gzip, os, re, sys
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 from cryptography.hazmat.primitives import hashes
@@ -63,9 +63,10 @@ const b=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 f.onsubmit=async e=>{e.preventDefault();b_.disabled=true;m.textContent="Membuka\\u2026";
  try{const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(p.value),"PBKDF2",false,["deriveKey"]);
   const key=await crypto.subtle.deriveKey({name:"PBKDF2",salt:b(S),iterations:N,hash:"SHA-256"},k,{name:"AES-GCM",length:256},false,["decrypt"]);
-  const html=new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:b(I)},key,b(D)));
+  const z=await crypto.subtle.decrypt({name:"AES-GCM",iv:b(I)},key,b(D));
+  const html=await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
   document.open();document.write(html);document.close();
- }catch(_){m.textContent=crypto.subtle?"Password salah.":"Halaman harus dibuka lewat https.";b_.disabled=false;p.select();}};
+ }catch(_){m.textContent=!crypto.subtle?"Halaman harus dibuka lewat https.":self.DecompressionStream?"Password salah.":"Browser ini terlalu lama. Perbarui dulu, lalu coba lagi.";b_.disabled=false;p.select();}};
 const b_=document.getElementById("b");
 </script></body></html>
 """
@@ -83,9 +84,10 @@ if __name__ == "__main__":
     saved = open(pwf, encoding="utf-8").read().rstrip("\r\n") if os.path.exists(pwf) else ""
     pw = os.environ.get("SPORLING_PW") or saved or ask()  # env hanya untuk uji
     salt, iv = os.urandom(16), os.urandom(12)
-    data = AESGCM(key_for(pw, salt)).encrypt(iv, src, None)
+    # dikompres sebelum dikunci: hasil enkripsi tidak bisa dikompres lagi oleh server
+    data = AESGCM(key_for(pw, salt)).encrypt(iv, gzip.compress(src, 9), None)
     # cek: hasil enkripsi harus bisa dibuka lagi persis sama
-    assert AESGCM(key_for(pw, salt)).decrypt(iv, data, None) == src
+    assert gzip.decompress(AESGCM(key_for(pw, salt)).decrypt(iv, data, None)) == src
     e = lambda x: base64.b64encode(x).decode()
     out = (PAGE.replace("__SALT__", e(salt)).replace("__IV__", e(iv))
            .replace("__ITER__", str(ITER)).replace("__DATA__", e(data)))
